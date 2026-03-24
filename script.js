@@ -4,9 +4,8 @@
    ================================================ */
 
 // Backend URL — localhost for dev, Vercel backend for production
-const BACKEND_URL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'
-    ? `${window.location.protocol}//${window.location.hostname}:3000`
-    : 'https://backend-murex-tau-22.vercel.app';
+const isLocal = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:';
+const BACKEND_URL = isLocal ? 'http://localhost:3000' : 'https://backend-murex-tau-22.vercel.app';
 
 /* ─────────────────────────────────────────────────
    AUTH GATE — Sign Up / Sign In
@@ -1225,7 +1224,7 @@ document.addEventListener('DOMContentLoaded', () => {
         // Uses the global BACKEND_URL defined at the top of this file
 
         const uploadZone    = document.getElementById('upload-zone');
-        const fileInput     = document.getElementById('image-file-input');
+        const fileInput     = document.getElementById('video-file-input');
         const browseBtn     = document.getElementById('upload-browse-btn');
         const zoneInner     = document.getElementById('upload-zone-inner');
         const fileInfo      = document.getElementById('upload-file-info');
@@ -1233,7 +1232,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const fsizeLbl      = document.getElementById('upload-fsize');
         const removeBtn     = document.getElementById('upload-remove-btn');
         const previewWrap   = document.getElementById('image-preview-wrap');
-        const previewImage  = document.getElementById('preview-image');
+        const previewVideo  = document.getElementById('preview-video');
         const bboxCanvas    = document.getElementById('bbox-canvas');
         const analyzeBtn    = document.getElementById('analyze-btn');
         const analysisLog   = document.getElementById('analysis-log');
@@ -1259,8 +1258,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
         // Apply selected file
         function applyFile(file) {
-            if (!file || !file.type.startsWith('image/')) {
-                addLogEntry('warn', 'Invalid file type. Please upload an image file (JPEG, PNG, WebP, BMP).', 'warn');
+            if (!file || !file.type.startsWith('video/')) {
+                addLogEntry('warn', 'Invalid file type. Please upload a video file (MP4, WebM, OGG).', 'warn');
                 return;
             }
             if (currentObjectURL) URL.revokeObjectURL(currentObjectURL);
@@ -1274,13 +1273,9 @@ document.addEventListener('DOMContentLoaded', () => {
             uploadZone.classList.add('has-file');
             uploadZone.classList.remove('dragover');
 
-            // Show image preview
-            previewImage.src = currentObjectURL;
+            // Show video preview
+            previewVideo.src = currentObjectURL;
             previewWrap.style.display = 'block';
-
-            // Clear previous bboxes
-            const ctx = bboxCanvas.getContext('2d');
-            ctx.clearRect(0, 0, bboxCanvas.width, bboxCanvas.height);
 
             analyzeBtn.disabled = false;
             analysisLog.style.display = 'none';
@@ -1302,7 +1297,7 @@ document.addEventListener('DOMContentLoaded', () => {
             zoneInner.style.display = 'flex';
             fileInfo.style.display = 'none';
             uploadZone.classList.remove('has-file');
-            previewImage.src = '';
+            previewVideo.src = '';
             previewWrap.style.display = 'none';
             analyzeBtn.disabled = true;
             analysisLog.style.display = 'none';
@@ -1346,91 +1341,30 @@ document.addEventListener('DOMContentLoaded', () => {
             logEntries.scrollTop = logEntries.scrollHeight;
         }
 
-        // Draw bounding boxes on canvas
-        function drawBoundingBoxes(detections) {
-            const container = document.getElementById('image-canvas-container');
-            const imgEl = previewImage;
+        // No bounding boxes for video analysis text response
+        function drawBoundingBoxes(detections) {}
 
-            // Wait for image to load dimensions
-            const displayW = imgEl.clientWidth;
-            const displayH = imgEl.clientHeight;
-            const naturalW = imgEl.naturalWidth;
-            const naturalH = imgEl.naturalHeight;
-
-            bboxCanvas.width = displayW;
-            bboxCanvas.height = displayH;
-            bboxCanvas.style.width = displayW + 'px';
-            bboxCanvas.style.height = displayH + 'px';
-
-            const ctx = bboxCanvas.getContext('2d');
-            ctx.clearRect(0, 0, displayW, displayH);
-
-            const scaleX = displayW / naturalW;
-            const scaleY = displayH / naturalH;
-
-            const colors = {
-                'accident': '#ef4444',
-                'vehicle': '#00d4ff',
-                'default': '#facc15'
-            };
-
-            detections.forEach((det, idx) => {
-                const [x1, y1, x2, y2] = det.box;
-                const sx1 = x1 * scaleX;
-                const sy1 = y1 * scaleY;
-                const sx2 = x2 * scaleX;
-                const sy2 = y2 * scaleY;
-                const w = sx2 - sx1;
-                const h = sy2 - sy1;
-
-                const color = colors[det.label.toLowerCase()] || colors['default'];
-
-                // Draw box
-                ctx.strokeStyle = color;
-                ctx.lineWidth = 2.5;
-                ctx.strokeRect(sx1, sy1, w, h);
-
-                // Draw label background
-                const label = `${det.label} ${(det.confidence * 100).toFixed(1)}%`;
-                ctx.font = 'bold 13px "JetBrains Mono", monospace';
-                const textWidth = ctx.measureText(label).width;
-                const textHeight = 18;
-                ctx.fillStyle = color;
-                ctx.fillRect(sx1, sy1 - textHeight, textWidth + 10, textHeight);
-
-                // Draw label text
-                ctx.fillStyle = '#000';
-                ctx.fillText(label, sx1 + 5, sy1 - 4);
-            });
-        }
-
-        // Populate results table
-        function populateResults(detections) {
+        // Populate results table based on Gemini response
+        function populateResults(result) {
             if (!resultsTbody || !detectionResults) return;
             resultsTbody.innerHTML = '';
 
-            if (detections.length === 0) {
-                const row = document.createElement('tr');
-                row.innerHTML = '<td colspan="4" style="text-align:center; opacity:0.6;">No detections found</td>';
-                resultsTbody.appendChild(row);
-            } else {
-                detections.forEach((det, idx) => {
-                    const row = document.createElement('tr');
-                    const confPct = (det.confidence * 100).toFixed(1);
-                    const isAccident = det.label.toLowerCase().includes('accident');
-                    row.innerHTML = `
-                        <td>${idx + 1}</td>
-                        <td><span class="result-label ${isAccident ? 'label-critical' : 'label-normal'}">${det.label}</span></td>
-                        <td><span class="result-confidence">${confPct}%</span></td>
-                        <td class="result-box">[${det.box.map(v => v.toFixed(1)).join(', ')}]</td>
-                    `;
-                    resultsTbody.appendChild(row);
-                });
-            }
+            const row = document.createElement('tr');
+            const isAccident = result.accidentDetected;
+            const statusLabel = isAccident ? 'Accident Detected' : 'No Accident';
+            const statusClass = isAccident ? 'label-critical' : 'label-normal';
+            
+            row.innerHTML = `
+                <td><span class="result-label ${statusClass}">${statusLabel}</span></td>
+                <td><span class="result-confidence">${result.scale !== undefined ? result.scale : 0}/10</span></td>
+                <td class="result-box" style="white-space: normal; text-align: left; padding: 10px;">${result.description || 'No description provided.'}</td>
+            `;
+            resultsTbody.appendChild(row);
+            
             detectionResults.style.display = 'block';
         }
 
-        // ---- Analyze Button — Real Backend Call ----
+        // ---- Analyze Button — Backend API Call ----
         analyzeBtn.addEventListener('click', async () => {
             if (analyzeBtn.disabled || !currentFile) return;
             analyzeBtn.disabled = true;
@@ -1443,61 +1377,50 @@ document.addEventListener('DOMContentLoaded', () => {
             const ctx = bboxCanvas.getContext('2d');
             ctx.clearRect(0, 0, bboxCanvas.width, bboxCanvas.height);
 
-            addLogEntry('info', 'Uploading image to AI backend...', 'info');
-
-            // Build FormData
             const formData = new FormData();
-            formData.append('image', currentFile);
+            formData.append('video', currentFile);
+            console.log('Sending field: video, file:', currentFile?.name);
 
             try {
-                addLogEntry('info', 'Image uploaded. Waiting for DETR model inference...', 'info');
+                addLogEntry('info', `Video uploaded. Awaiting backend analysis...`, 'info');
 
                 const response = await fetch(`${BACKEND_URL}/api/detect`, {
                     method: 'POST',
-                    body: formData,
+                    body: formData
                 });
 
                 if (!response.ok) {
-                    const errData = await response.json().catch(() => ({}));
-                    throw new Error(errData.error || `Server error: ${response.status}`);
+                    const errText = await response.text();
+                    throw new Error(`API Error: ${response.status} - ${errText}`);
                 }
 
-                const data = await response.json();
+                const result = await response.json();
 
-                const modelUsed = data.model || 'AI';
-                addLogEntry('info', `${modelUsed} inference complete. ${data.count || 0} object(s) detected.`, 'info');
+                addLogEntry('info', `Backend analysis complete.`, 'info');
 
-                if (data.detections && data.detections.length > 0) {
-                    const hasAccident = data.hasAccident || data.detections.some(d => d.label.toLowerCase().includes('accident'));
+                // Map the backend format to our UI populateResults format
+                const uiResult = {
+                    accidentDetected: result.hasAccident || false,
+                    scale: result.severity === 'high' ? 9 : result.severity === 'medium' ? 5 : 0,
+                    description: result.summary || 'No description provided.'
+                };
 
-                    if (hasAccident) {
-                        addLogEntry('result-critical', `⚠ ACCIDENT DETECTED (${modelUsed}) — SOS dispatch recommended.`, 'critical');
-                        playBeep(400, 500);
-                    } else {
-                        addLogEntry('result-warn', `✓ Objects detected by ${modelUsed}. No accident found.`, 'warn');
-                    }
-
-                    // Draw bounding boxes on canvas
-                    previewImage.onload = () => drawBoundingBoxes(data.detections);
-                    if (previewImage.complete) drawBoundingBoxes(data.detections);
-
-                    // Populate results table
-                    populateResults(data.detections);
+                if (uiResult.accidentDetected) {
+                    addLogEntry('result-critical', `⚠ ACCIDENT DETECTED — SOS dispatch recommended.`, 'critical');
+                    playBeep(400, 500);
                 } else {
-                    addLogEntry('result-ok', `✓ No incidents detected by ${modelUsed} — Scene appears clear.`, 'ok');
-                    populateResults([]);
+                    addLogEntry('result-ok', `✓ Video analyzed. No accident detected.`, 'ok');
                 }
+
+                populateResults(uiResult);
 
             } catch (err) {
                 console.error('[Accident Detection] Error:', err);
-                if (err.message.includes('Failed to fetch') || err.message.includes('NetworkError')) {
-                    addLogEntry('result-critical', '✗ Backend server unreachable. Ensure the server is running.', 'critical');
-                } else if (err.message.includes('No AI service')) {
-                    addLogEntry('result-critical', '✗ No AI service available. Start Python DETR or configure Gemini API key.', 'critical');
-                } else {
-                    addLogEntry('result-critical', `✗ Detection failed: ${err.message}`, 'critical');
+                let errorMsg = err.message;
+                if (err.message.includes('Failed to fetch')) {
+                    errorMsg = 'Network error: Check if backend is running and reachable.';
                 }
-                addLogEntry('info', 'Detection uses DETR locally and Gemini Vision as fallback on cloud.', 'warn');
+                addLogEntry('result-critical', `✗ Detection failed: ${errorMsg}`, 'critical');
             } finally {
                 analyzeBtn.classList.remove('running');
                 analyzeBtn.disabled = false;

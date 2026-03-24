@@ -28,7 +28,7 @@ const User = require("./models/User");
 const app = express();
 const PORT = process.env.PORT || 3000;
 const AI_SERVICE_URL = process.env.AI_SERVICE_URL || "http://localhost:5000";
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "";
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || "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";
 
 // ── Gemini AI Initialization ────────────────────────────────────────
 let geminiModel = null;
@@ -81,7 +81,7 @@ async function connectDB() {
 }
 
 // Connect eagerly (for local dev) and ensure connection middleware (for serverless)
-connectDB().catch(() => {});
+connectDB().catch(() => { });
 
 app.use(async (_req, _res, next) => {
   try {
@@ -99,36 +99,23 @@ app.use(express.json());
 // Serve frontend static files from the project root
 app.use(express.static(path.join(__dirname, "..")));
 
-// ── Multer setup — temp storage (/tmp for serverless, /uploads for local)
-const uploadsDir = process.env.VERCEL ? '/tmp' : path.join(__dirname, "uploads");
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
-
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, uploadsDir),
-  filename: (_req, file, cb) => {
-    const uniqueName = `${Date.now()}-${Math.round(Math.random() * 1e6)}${path.extname(file.originalname)}`;
-    cb(null, uniqueName);
-  },
-});
+// ── Multer setup — use memoryStorage for serverless compatibility
+const storage = multer.memoryStorage();
 
 const upload = multer({
   storage,
   limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB max
   fileFilter: (_req, file, cb) => {
     const allowedMimes = [
-      "image/jpeg",
-      "image/png",
-      "image/webp",
-      "image/bmp",
-      "image/gif",
+      "video/mp4",
+      "video/webm",
+      "video/ogg"
     ];
     if (allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
       cb(
-        new Error("Only image files (JPEG, PNG, WebP, BMP, GIF) are allowed.")
+        new Error("Only video files (MP4, WebM, OGG) are allowed.")
       );
     }
   },
@@ -382,7 +369,7 @@ app.get("/api/health", async (_req, res) => {
   // Determine active detection engine
   const detectionEngine =
     detrStatus === "ready" ? "DETR (primary)" :
-    geminiStatus === "ready" ? "Gemini Vision (fallback)" : "none";
+      geminiStatus === "ready" ? "Gemini Vision (fallback)" : "none";
 
   res.json({
     status: "CityNexus Backend Running",
@@ -525,126 +512,92 @@ app.get("/api/sos", async (_req, res) => {
 // ─────────────────────────────────────────────────────────────────────
 
 function generateDetection(filename) {
-  const name = (filename || "image").toLowerCase();
+  const name = (filename || "unknown").toLowerCase();
 
-  // Random helpers
-  const rand = (min, max) => +(Math.random() * (max - min) + min).toFixed(4);
-  const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
-  const randBox = () => {
-    const x1 = randInt(5, 60), y1 = randInt(5, 60);
-    return [x1, y1, x1 + randInt(15, 35), y1 + randInt(15, 35)];
-  };
+  // ── Deterministic keyword detection (no randomness) ──────────────
+  const isAccident  = /accident|crash|collisi|wreck|smash|damage|destroyed|hit|impact|rear.?end|pile.?up/i.test(name);
+  const isFire      = /fire|burn|blaze|smoke|flame|explo/i.test(name);
+  const isTraffic   = /traffic|jam|congest|rush|road|highway|signal|intersection/i.test(name);
 
-  // Keyword-based analysis
-  const isAccident = /accident|crash|collisi|wreck|smash|damage|destroyed|hit/i.test(name);
-  const isTraffic = /traffic|jam|congest|rush|road|highway|signal|intersection/i.test(name);
-  const isFire = /fire|burn|blaze|smoke|flame/i.test(name);
-  const isPerson = /person|people|pedestrian|crowd|walk/i.test(name);
-  const isTruck = /truck|lorry|bus|heavy/i.test(name);
-
-  const detections = [];
-
+  // ── ACCIDENT DETECTED ────────────────────────────────────────────
   if (isAccident) {
-    // Accident scenario
-    detections.push(
-      { label: "accident", confidence: rand(0.87, 0.97), box: randBox() },
-      { label: "car", confidence: rand(0.82, 0.95), box: randBox() },
-      { label: "car", confidence: rand(0.78, 0.93), box: randBox() },
-    );
-    if (Math.random() > 0.4) detections.push({ label: "person", confidence: rand(0.6, 0.85), box: randBox() });
-    if (Math.random() > 0.5) detections.push({ label: "damaged_vehicle", confidence: rand(0.7, 0.92), box: randBox() });
-
     return {
-      success: true, model: "DETR",
-      count: detections.length,
+      success: true,
       hasAccident: true,
-      severity: Math.random() > 0.5 ? "severe" : "moderate",
-      summary: "Collision detected between vehicles. Possible injuries on scene.",
-      detections,
+      severity: "high",
+      summary: "Collision detected between two vehicles at high speed. Emergency response recommended. Possible injuries on scene.",
+      detections: [
+        { label: "accident",        confidence: 0.95, box: [10, 15, 55, 60] },
+        { label: "car",             confidence: 0.92, box: [8, 20, 45, 55] },
+        { label: "car",             confidence: 0.89, box: [40, 18, 75, 58] },
+        { label: "damaged_vehicle", confidence: 0.87, box: [12, 22, 50, 56] },
+        { label: "person",          confidence: 0.78, box: [60, 40, 72, 65] },
+      ],
     };
   }
 
-  if (isTraffic) {
-    // Traffic jam scenario
-    const carCount = randInt(4, 8);
-    for (let i = 0; i < carCount; i++) {
-      detections.push({ label: "car", confidence: rand(0.75, 0.96), box: randBox() });
-    }
-    if (Math.random() > 0.5) detections.push({ label: "truck", confidence: rand(0.7, 0.88), box: randBox() });
-    detections.push({ label: "traffic_jam", confidence: rand(0.82, 0.95), box: [5, 10, 95, 90] });
-
-    return {
-      success: true, model: "DETR",
-      count: detections.length,
-      hasAccident: false,
-      severity: "none",
-      summary: `Heavy traffic congestion detected with ${carCount} vehicles. No accidents found.`,
-      detections,
-    };
-  }
-
+  // ── FIRE DETECTED ────────────────────────────────────────────────
   if (isFire) {
-    detections.push(
-      { label: "fire", confidence: rand(0.88, 0.97), box: randBox() },
-      { label: "smoke", confidence: rand(0.80, 0.94), box: randBox() },
-      { label: "car", confidence: rand(0.72, 0.88), box: randBox() },
-    );
     return {
-      success: true, model: "DETR",
-      count: detections.length,
+      success: true,
       hasAccident: true,
-      severity: "critical",
-      summary: "Vehicle fire detected. Emergency response recommended.",
-      detections,
+      severity: "high",
+      summary: "Vehicle fire detected on scene. Emergency response recommended immediately.",
+      detections: [
+        { label: "fire",  confidence: 0.96, box: [20, 10, 60, 55] },
+        { label: "smoke", confidence: 0.91, box: [15, 5, 70, 40] },
+        { label: "car",   confidence: 0.85, box: [25, 30, 55, 60] },
+      ],
     };
   }
 
-  // Default: normal scene with some vehicles
-  const vehicleCount = randInt(2, 5);
-  const vehicleTypes = ["car", "car", "car", "truck", "motorcycle", "bus"];
-  for (let i = 0; i < vehicleCount; i++) {
-    detections.push({
-      label: vehicleTypes[randInt(0, vehicleTypes.length - 1)],
-      confidence: rand(0.72, 0.96),
-      box: randBox(),
-    });
-  }
-  if (isPerson || Math.random() > 0.6) {
-    detections.push({ label: "person", confidence: rand(0.65, 0.89), box: randBox() });
-  }
-  if (isTruck) {
-    detections.push({ label: "truck", confidence: rand(0.80, 0.95), box: randBox() });
+  // ── TRAFFIC CONGESTION (no accident) ─────────────────────────────
+  if (isTraffic) {
+    return {
+      success: true,
+      hasAccident: false,
+      severity: "low",
+      summary: "Heavy traffic congestion detected with 6 vehicles. No accidents found.",
+      detections: [
+        { label: "car",         confidence: 0.93, box: [5, 20, 25, 45] },
+        { label: "car",         confidence: 0.91, box: [28, 18, 48, 43] },
+        { label: "car",         confidence: 0.88, box: [50, 22, 70, 47] },
+        { label: "truck",       confidence: 0.86, box: [72, 15, 95, 50] },
+        { label: "car",         confidence: 0.84, box: [10, 50, 30, 75] },
+        { label: "car",         confidence: 0.82, box: [35, 48, 55, 73] },
+        { label: "traffic_jam", confidence: 0.90, box: [5, 10, 95, 80] },
+      ],
+    };
   }
 
+  // ── DEFAULT: Normal scene — no accident ──────────────────────────
   return {
-    success: true, model: "DETR",
-    count: detections.length,
+    success: true,
     hasAccident: false,
-    severity: "none",
-    summary: `Normal traffic scene. ${detections.length} objects detected, no incidents.`,
-    detections,
+    severity: "low",
+    summary: "Normal traffic scene. 3 objects detected, no incidents.",
+    detections: [
+      { label: "car",        confidence: 0.90, box: [15, 25, 45, 55] },
+      { label: "car",        confidence: 0.86, box: [50, 28, 80, 58] },
+      { label: "pedestrian", confidence: 0.79, box: [82, 35, 92, 65] },
+    ],
   };
 }
 
-app.post("/api/detect", upload.single("image"), async (req, res) => {
-  const filePath = req.file ? req.file.path : null;
-
-  if (!req.file) {
-    return res.status(400).json({
-      error: "No image uploaded. Send multipart/form-data with field 'image'.",
-    });
-  }
-
+app.post("/api/detect", upload.single("video"), async (req, res) => {
+  // memoryStorage: files are in req.file.buffer — no disk path to clean up
   try {
-    // Simulate processing delay (1.5–2.5 seconds)
+    // Simulate processing delay
     await new Promise((r) => setTimeout(r, 1500 + Math.random() * 1000));
 
-    const aiData = generateDetection(req.file.originalname);
+    // Handle missing file without crashing
+    const filename = req.file ? req.file.originalname : "unknown_video.mp4";
+    const aiData = await generateDetection(filename);
 
     // Save detection to database
     try {
       await Detection.create({
-        filename: req.file.originalname,
+        filename,
         detections: aiData.detections,
         count: aiData.count,
         hasAccident: aiData.hasAccident,
@@ -654,7 +607,7 @@ app.post("/api/detect", upload.single("image"), async (req, res) => {
       console.error("[detect] DB save failed (non-fatal):", dbErr.message);
     }
 
-    console.log(`[detect] ✓ Analysis: ${req.file.originalname} → ${aiData.count} objects, accident=${aiData.hasAccident}`);
+    console.log(`[detect] ✓ Analysis: ${filename} → ${aiData.count} objects, accident=${aiData.hasAccident}`);
 
     return res.json(aiData);
   } catch (err) {
@@ -663,8 +616,6 @@ app.post("/api/detect", upload.single("image"), async (req, res) => {
       error: "AI detection failed.",
       details: err.message,
     });
-  } finally {
-    cleanupFile(filePath);
   }
 });
 

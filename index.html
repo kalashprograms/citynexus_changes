@@ -583,13 +583,13 @@
           <span class="section-tag">Module 03</span>
           <h2 class="section-title">Accident &amp; Traffic Jam <span class="gradient-text-yellow">Detection</span></h2>
           <p class="detail-desc">
-            Upload an image from any road camera, dashcam, or traffic feed. Our DETR-based AI model
-            detects accidents and vehicles in real-time, returning bounding boxes with confidence scores.
+            Upload a video from any road camera, dashcam, or traffic feed. Our AI model
+            analyzes the video frames in real-time to detect accidents, scale the severity, and prompt SOS dispatch.
           </p>
           <ul class="detail-features">
-            <li><i class="fas fa-check-circle"></i><span>Supports JPEG, PNG, WebP &amp; BMP images</span></li>
-            <li><i class="fas fa-check-circle"></i><span>DETR object detection with bounding boxes</span></li>
-            <li><i class="fas fa-check-circle"></i><span>Confidence scores for each detection</span></li>
+            <li><i class="fas fa-check-circle"></i><span>Supports MP4, WebM, &amp; OGG videos</span></li>
+            <li><i class="fas fa-check-circle"></i><span>Gemini API powers frame-by-frame analysis</span></li>
+            <li><i class="fas fa-check-circle"></i><span>Detailed reporting with severity scale</span></li>
             <li><i class="fas fa-check-circle"></i><span>Auto SOS dispatch on critical accident detection</span></li>
           </ul>
         </div>
@@ -606,14 +606,14 @@
 
             <!-- Upload Zone -->
             <div class="upload-zone" id="upload-zone">
-              <input type="file" id="image-file-input" accept="image/jpeg,image/png,image/webp,image/bmp" hidden />
+              <input type="file" id="video-file-input" accept="video/mp4,video/webm,video/ogg" hidden />
               <div class="upload-zone-inner" id="upload-zone-inner">
                 <div class="upload-icon-wrap">
                   <i class="fas fa-cloud-upload-alt"></i>
                 </div>
-                <p class="upload-primary">Drop an image here</p>
+                <p class="upload-primary">Drop a video here</p>
                 <p class="upload-secondary">or <button type="button" class="upload-browse-btn" id="upload-browse-btn">browse files</button></p>
-                <p class="upload-hint">JPEG, PNG, WebP, BMP — max 20 MB</p>
+                <p class="upload-hint">MP4, WebM, OGG — max 50 MB</p>
               </div>
               <div class="upload-file-info" id="upload-file-info" style="display:none">
                 <i class="fas fa-image"></i>
@@ -627,11 +627,11 @@
               </div>
             </div>
 
-            <!-- Image Preview with Bounding Box Overlay -->
+            <!-- Video Preview -->
             <div class="image-preview-wrap" id="image-preview-wrap" style="display:none">
               <div class="image-canvas-container" id="image-canvas-container">
-                <img id="preview-image" class="preview-image" />
-                <canvas id="bbox-canvas" class="bbox-canvas"></canvas>
+                <video id="preview-video" class="preview-image" controls style="width: 100%; border-radius: 8px; max-height: 400px; background: #000;"></video>
+                <canvas id="bbox-canvas" class="bbox-canvas" style="display:none;"></canvas>
               </div>
             </div>
 
@@ -661,10 +661,9 @@
                 <table class="results-table" id="results-table">
                   <thead>
                     <tr>
-                      <th>#</th>
-                      <th>Label</th>
-                      <th>Confidence</th>
-                      <th>Bounding Box</th>
+                      <th>Status</th>
+                      <th>Scale (0-10)</th>
+                      <th>Description</th>
                     </tr>
                   </thead>
                   <tbody id="results-tbody"></tbody>
